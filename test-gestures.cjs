@@ -1,17 +1,38 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync(__dirname+'/index.html','utf8');
-const code=html.slice(html.indexOf('canvases.forEach((c,i)=>{\n const k='),html.indexOf('function fullLabels()'));
+const code=html.slice(html.indexOf('function pageZoomed()'),html.indexOf('function fullLabels()'));
 function setup(native=true,width=600,height=500){
  const state={m:[0,0,3.6],j:[0,0,3.6],c:[.2,.3],family:'mandelbrot'},nodes={cross:{style:{}},stat0:{},stat1:{}},transforms=[];
  const ctx={save(){},restore(){},fillRect(){},setTransform(...v){transforms.push(v)},drawImage(){}};
  const planes=[0,1].map(i=>({r:{left:100+i*700,top:50,width,height},handlers:{},getBoundingClientRect(){return this.r},append(){},addEventListener(t,f){this.handlers[t]=f}}));
  nodes.cross.parentElement=planes[0];
  const canvases=planes.map(p=>({width,height,closest:()=>p,getBoundingClientRect:()=>p.r,getContext:()=>ctx,setPointerCapture(){},addEventListener(){},classList:{remove(){},toggle(){}}}));
- const sandbox={state,canvases,window:native?{ontouchstart:null}:{},document:{createElement:()=>({style:{},getContext:()=>ctx})},activeGestures:new Set(),renderers:[{dispose(){}},{dispose(){}}],lastRender:['',''],$:id=>nodes[id],flushHistory(){},locale:()=> 'en',change(){},draw(){},notice(){},zoom(){}};
+ const viewport={scale:1,addEventListener(type,listener){this[type]=listener}};
+ const sandbox={state,canvases,window:native?{ontouchstart:null}:{},document:{documentElement:{classList:{toggle(name,on){nodes[name]=on}}},createElement:()=>({style:{},getContext:()=>ctx})},activeGestures:new Set(),renderers:[{dispose(){}},{dispose(){}}],lastRender:['',''],$:id=>nodes[id],flushHistory(){},locale:()=> 'en',change(){},draw(){},notice(){},zoom(){}};
+ sandbox.window.visualViewport=viewport;
  vm.createContext(sandbox);const cross=html.slice(html.indexOf('function updateCross()'),html.indexOf('function draw()'));const coordinates=html.slice(html.indexOf('function position('),html.indexOf('function point('));vm.runInContext(cross+coordinates+code,sandbox);
  const t=(id,x,y)=>({identifier:id,clientX:x,clientY:y});
- const send=(i,type,current,changed)=>planes[i].handlers[type]({target:{closest:()=>null},touches:current,changedTouches:changed,cancelable:true,preventDefault(){}});
+ const send=(i,type,current,changed)=>{
+  let prevented=false;
+  planes[i].handlers[type]({target:{closest:()=>null},touches:current,changedTouches:changed,cancelable:true,preventDefault(){prevented=true}});
+  return prevented;
+ };
  return {state,nodes,sandbox,send,t,canvases,transforms};
+}
+for(const i of [0,1]){
+ const {sandbox,nodes,send,t}=setup(),viewport=sandbox.window.visualViewport;
+ const fingers=[t(1,300+i*700,300),t(2,500+i*700,300)];
+ viewport.scale=3;viewport.resize();
+ assert.equal(nodes['page-zoomed'],true);
+ for(const type of ['touchstart','touchmove','gesturestart','gesturechange','gestureend','touchend']){
+  assert.equal(send(i,type,fingers,fingers),false,type+' should allow browser zoom');
+ }
+ assert.equal(sandbox.activeGestures.size,0);
+ viewport.scale=1;viewport.resize();
+ assert.equal(nodes['page-zoomed'],false);
+ assert.equal(send(i,'touchstart',fingers,fingers),true);
+ assert.ok(sandbox.activeGestures.has(i));
+ send(i,'touchend',[],fingers);
 }
 for(const i of [0,1]){
  const {state,nodes,sandbox,send,t}=setup(),k=i?'j':'m',offset=i*700;
@@ -41,4 +62,4 @@ for(const i of [0,1]){
  assert.ok(Math.abs(state.m[1]-326.4/390)<1e-12);
  assert.ok(Math.abs(parseFloat(nodes.cross.style.top)-(50-(.3-state.m[1])/(2.4*844/390)*100))<1e-10);
 }
-console.log('PASS: both panels pinch and release, off-center anchor, remaining-finger pan, cancellation, actual pin coordinates, mouse rectangle and Shift-pan');
+console.log('PASS: browser zoom recovery, both panels pinch and release, off-center anchor, remaining-finger pan, cancellation, actual pin coordinates, mouse rectangle and Shift-pan');

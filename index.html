@@ -20,6 +20,7 @@
 #shareStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #share,[data-share-view]{position:relative}
 .copyCheck{position:absolute;inset:0;display:grid;place-items:center;background:inherit;border-radius:inherit;font-size:16px;pointer-events:none}
+.page-zoomed .plane,.page-zoomed canvas,.page-zoomed .root-handle{touch-action:auto}
 </style></head><body>
 <div id="shareStatus" role="status"></div>
 <dialog id="shareDialog" aria-labelledby="shareLabel"><form method="dialog">
@@ -274,6 +275,12 @@ function showList(id,entries){
 function position(x,y,v,r){return[v[0]+((x-r.left)/r.width-.5)*v[2],v[1]+(.5-(y-r.top)/r.height)*v[2]*r.height/r.width]}
 function point(c,e,v){return position(e.clientX,e.clientY,v,c.getBoundingClientRect())}
 function zoom(i,f,anchor){const k=i?'j':'m',v=state[k],a=anchor||v.slice(0,2),next=Math.max(.00036,Math.min(20,v[2]*f)),ratio=next/v[2];state[k]=[a[0]+(v[0]-a[0])*ratio,a[1]+(v[1]-a[1])*ratio,next];change(i);if(next===.00036)notice('zoomLimit')}
+// A magnified canvas can fill the phone screen. Leave the next gesture to
+// the browser so the user can pan the page or pinch back to its normal scale.
+function pageZoomed(){return window.visualViewport?.scale>1.001}
+function syncPageZoom(){document.documentElement.classList.toggle('page-zoomed',pageZoomed())}
+window.visualViewport?.addEventListener('resize',syncPageZoom);
+syncPageZoom();
 canvases.forEach((c,i)=>{
  const k=i?'j':'m',plane=c.closest('.plane'),selection=document.createElement('div');
  selection.className='zoom-selection';selection.hidden=true;plane.append(selection);
@@ -290,6 +297,7 @@ canvases.forEach((c,i)=>{
  const traceTouch=phase=>globalThis.fractalTouchTrace?.(i?'Julia':'Mandelbrot',phase,'contacts='+contacts.size+' span='+state[k][2].toPrecision(6));
  if(nativeTouch){
   for(const type of ['touchstart','touchmove','touchend','touchcancel'])plane.addEventListener(type,e=>{
+   if(!touch&&pageZoomed())return;
    if(!touch&&type!=='touchstart'){traceTouch(type+' ignored without active gesture');return}if(e.target.closest('button')){traceTouch(type+' ignored on button');return}if(e.cancelable)e.preventDefault();
    for(const t of Array.from(e.touches))if(contacts.has(t.identifier))contacts.set(t.identifier,{x:t.clientX,y:t.clientY});
    if(type==='touchstart'){for(const t of Array.from(e.changedTouches))addTouch(t.identifier,t.clientX,t.clientY)}
@@ -297,10 +305,10 @@ canvases.forEach((c,i)=>{
    else {for(const t of Array.from(e.changedTouches))if(contacts.has(t.identifier))contacts.set(t.identifier,{x:t.clientX,y:t.clientY});if(type==='touchend')moveTouch();endTouch(Array.from(e.changedTouches,t=>t.identifier),type==='touchcancel')}
    traceTouch(type);
   },{passive:false});
-  for(const type of ['gesturestart','gesturechange','gestureend'])plane.addEventListener(type,e=>{if(e.cancelable)e.preventDefault()},{passive:false});
+  for(const type of ['gesturestart','gesturechange','gestureend'])plane.addEventListener(type,e=>{if(!pageZoomed()&&e.cancelable)e.preventDefault()},{passive:false});
  }
  c.addEventListener('wheel',e=>{e.preventDefault();if(!touch)zoom(i,Math.exp(Math.max(-.4,Math.min(.4,e.deltaY*.001))),point(c,e,state[k]))},{passive:false});
- c.onpointerdown=e=>{if(e.pointerType==='touch'){if(nativeTouch)return;e.preventDefault();addTouch(e.pointerId,e.clientX,e.clientY);c.setPointerCapture(e.pointerId);return}if(!e.isPrimary||e.button!==0||touch)return;flushHistory();mouse={x:e.clientX,y:e.clientY,v:[...state[k]],r:plane.getBoundingClientRect(),select:!e.shiftKey,moved:false,rect:null};c.setPointerCapture(e.pointerId)};
+ c.onpointerdown=e=>{if(e.pointerType==='touch'){if(nativeTouch||pageZoomed())return;e.preventDefault();addTouch(e.pointerId,e.clientX,e.clientY);c.setPointerCapture(e.pointerId);return}if(!e.isPrimary||e.button!==0||touch)return;flushHistory();mouse={x:e.clientX,y:e.clientY,v:[...state[k]],r:plane.getBoundingClientRect(),select:!e.shiftKey,moved:false,rect:null};c.setPointerCapture(e.pointerId)};
  c.onpointermove=e=>{if(e.pointerType==='touch'){if(nativeTouch||!contacts.has(e.pointerId))return;contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});moveTouch();return}if(!mouse)return;const d=mouse,r=d.r,dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.hypot(dx,dy)>4)d.moved=true;if(d.select){const sx=Math.max(0,Math.min(r.width,d.x-r.left)),sy=Math.max(0,Math.min(r.height,d.y-r.top)),ex=Math.max(0,Math.min(r.width,e.clientX-r.left)),ey=Math.max(0,Math.min(r.height,e.clientY-r.top)),width=Math.min(Math.abs(ex-sx),Math.abs(ey-sy)*r.width/r.height),height=width*r.height/r.width;d.rect={left:ex<sx?sx-width:sx,top:ey<sy?sy-height:sy,width,height};selection.hidden=false;c.classList.toggle('selecting',true);selection.style.cssText=`left:${d.rect.left}px;top:${d.rect.top}px;width:${width}px;height:${height}px`}else if(d.moved){state[k]=[d.v[0]-dx/r.width*d.v[2],d.v[1]+dy/r.width*d.v[2],d.v[2]];draw()}};
  c.onpointerup=e=>{if(e.pointerType==='touch'){if(nativeTouch||!contacts.has(e.pointerId))return;contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});moveTouch();endTouch([e.pointerId]);return}if(!mouse)return;const d=mouse;mouse=null;clearSelection();if(d.select&&d.rect?.width>=12){const q=d.rect,center=position(d.r.left+q.left+q.width/2,d.r.top+q.top+q.height/2,d.v,d.r);state[k]=[...center,Math.max(.00036,d.v[2]*q.width/d.r.width)];change(i)}else if(!d.moved&&i===0&&state.family!=='newton'){state.c=point(c,e,state.m);change(i);notice('linked')}else if(d.moved&&!d.select)change(i)};
  c.onpointercancel=e=>{if(e.pointerType==='touch'){if(!nativeTouch)endTouch([],true);return}if(mouse?.moved&&!mouse.select)change(i);mouse=null;clearSelection()};
