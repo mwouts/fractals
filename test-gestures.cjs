@@ -2,13 +2,13 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const html=fs.readFileSync(__dirname+'/index.html','utf8');
 const code=html.slice(html.indexOf('function pageZoomed()'),html.indexOf('function fullLabels()'));
 function setup(native=true,width=600,height=500){
- const state={m:[0,0,3.6],j:[0,0,3.6],c:[.2,.3],family:'mandelbrot'},nodes={cross:{style:{}},stat0:{},stat1:{}},transforms=[];
+ const state={ratios:[1.2,1.2],fixedRatio:[false,false],m:[0,0,3.6],j:[0,0,3.6],c:[.2,.3],family:'mandelbrot'},nodes={cross:{style:{}},stat0:{},stat1:{}},transforms=[];
  const ctx={save(){},restore(){},fillRect(){},setTransform(...v){transforms.push(v)},drawImage(){}};
  const planes=[0,1].map(i=>({r:{left:100+i*700,top:50,width,height},handlers:{},getBoundingClientRect(){return this.r},append(){},addEventListener(t,f){this.handlers[t]=f}}));
  nodes.cross.parentElement=planes[0];
- const canvases=planes.map(p=>({width,height,closest:()=>p,getBoundingClientRect:()=>p.r,getContext:()=>ctx,setPointerCapture(){},addEventListener(){},classList:{remove(){},toggle(){}}}));
+ const canvases=planes.map(p=>({width,height,closest:selector=>selector==='.scene'?{classList:{contains:()=>false}}:p,getBoundingClientRect:()=>p.r,getContext:()=>ctx,setPointerCapture(){},addEventListener(){},classList:{remove(){},toggle(){}}}));
  const viewport={scale:1,addEventListener(type,listener){this[type]=listener}};
- const sandbox={state,canvases,window:native?{ontouchstart:null}:{},document:{documentElement:{classList:{toggle(name,on){nodes[name]=on}}},createElement:()=>({style:{},getContext:()=>ctx})},activeGestures:new Set(),renderers:[{dispose(){}},{dispose(){}}],lastRender:['',''],$:id=>nodes[id],flushHistory(){},locale:()=> 'en',change(){},draw(){},notice(){},zoom(){}};
+ const sandbox={state,canvases,window:native?{ontouchstart:null}:{},document:{documentElement:{classList:{toggle(name,on){nodes[name]=on}}},createElement:()=>({style:{},getContext:()=>ctx})},activeGestures:new Set(),renderers:[{dispose(){}},{dispose(){}}],lastRender:['',''],$:id=>nodes[id],flushHistory(){},syncRatio(i){nodes.updatedRatio=i},locale:()=> 'en',change(){},draw(){},notice(){},zoom(){}};
  sandbox.window.visualViewport=viewport;
  vm.createContext(sandbox);const cross=html.slice(html.indexOf('function updateCross()'),html.indexOf('function draw()'));const coordinates=html.slice(html.indexOf('function position('),html.indexOf('function point('));vm.runInContext(cross+coordinates+code,sandbox);
  const t=(id,x,y)=>({identifier:id,clientX:x,clientY:y});
@@ -62,4 +62,34 @@ for(const i of [0,1]){
  assert.ok(Math.abs(state.m[1]-326.4/390)<1e-12);
  assert.ok(Math.abs(parseFloat(nodes.cross.style.top)-(50-(.3-state.m[1])/(2.4*844/390)*100))<1e-10);
 }
-console.log('PASS: browser zoom recovery, both panels pinch and release, off-center anchor, remaining-finger pan, cancellation, actual pin coordinates, mouse rectangle and Shift-pan');
+// Dragging a rectangle sets a custom shape on just the selected panel.
+for(const i of [0,1]){
+ const {state,canvases,nodes}=setup(),c=canvases[i],k=i?'j':'m';
+ function select(width,height){
+  const event=(x,y)=>({pointerType:'mouse',isPrimary:true,button:0,pointerId:1,clientX:200+i*700+x,clientY:100+y});
+  c.onpointerdown(event(0,0));c.onpointermove(event(width,height));c.onpointerup(event(width,height));
+ }
+ select(150,200);
+ assert.equal(state.fixedRatio[i],false);assert.equal(state.fixedRatio[1-i],false);
+ assert.equal(state.ratios[i],.75);assert.equal(state.ratios[1-i],1.2);
+ assert.equal(nodes.updatedRatio,i);assert.equal(state[k][2],.9);
+ select(400,100);assert.equal(state.ratios[i],2);
+ select(60,300);assert.equal(state.ratios[i],.5);
+ select(120,120);assert.equal(state.ratios[i],1);
+ state.fixedRatio[i]=true;state.ratios[i]=1.2;
+ const span=state[k][2];
+ select(150,200);assert.equal(state.ratios[i],1.2);
+ assert.ok(Math.abs(state[k][2]-span/4)<1e-10);
+}
+{
+ const state={ratios:[1,1],m:[0,0,3],j:[0,0,4]};
+ const box={state};
+ vm.runInNewContext(html.slice(html.indexOf('const ratioFrames='),html.indexOf('const initial=')),box);
+ box.fitRatio(0,2);assert.equal(state.m[2],6);
+ box.fitRatio(0,.5);assert.equal(state.m[2],3);
+ box.fitRatio(0,1);assert.equal(state.m[2],3);
+ state.m=[1,2,1];
+ box.fitRatio(0,2);assert.deepEqual([...state.m],[1,2,2]);
+ assert.deepEqual(state.j,[0,0,4]);
+}
+console.log('PASS: custom zoom rectangles, browser zoom recovery, both panels pinch and release, off-center anchor, remaining-finger pan, cancellation, actual pin coordinates, mouse rectangle and Shift-pan');

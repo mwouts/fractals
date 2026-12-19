@@ -8,6 +8,7 @@ An interactive, browser-based fractal explorer built with HTML, CSS, and JavaScr
 
 - Explore Mandelbrot and linked Julia sets, Burning Ship, Multibrot (degrees 2–8), Newton basins, and Phoenix fractals.
 - Click the parameter plane to update the linked dynamical view. Drag with a mouse or pen to select an area and zoom into it; Shift-drag to pan. On touch devices, drag to pan and pinch to zoom. If the page itself is magnified, these gestures control the page until you pinch back to normal size. You can also scroll or use the +/− buttons to zoom, and use the home button to reset a view.
+- Drag a zoom rectangle to fit the view to your selection, from 1:2 to 2:1. The dashed rectangle beside Home means **Free shape**. Choose a preset to lock the proportions for future zoom rectangles. Switching presets fits the original frame by expanding one axis, up to the zoom-out limit. Pan or zoom to establish a new frame. Choose **Free shape** to unlock the view. Pinch, wheel and +/− zoom keep the shape. Fullscreen follows the screen dimensions. Saved views, links and PNGs keep the selected proportions.
 - Focus a canvas and use the arrow keys to pan, +/− to zoom, or Enter in the parameter plane to select its center.
 - Customize palettes, color periods, and iteration limits; browse example scenes or enter full screen.
 - Export PNG images at 1920 or 3840 pixels wide, and share either both views or a single view by URL.
