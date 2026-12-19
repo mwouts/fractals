@@ -40,7 +40,7 @@ Use a current browser with Canvas 2D, Web Workers, ResizeObserver, IntersectionO
 
 Rendering runs locally. Exploration parameters are encoded in the URL fragment; shared links include the view and palette, not your saved notebook. Bookmarks, history, and language preferences use localStorage and are specific to each browser and origin. Localhost and the hosted site therefore have separate notebooks. Export an archive before clearing browser data or moving to another browser.
 
-Clipboard sharing requires HTTPS or localhost. If copying fails, copy the URL from your address bar. External reference links open third-party sites when clicked.
+Clipboard sharing requires HTTPS or localhost. If automatic copying is unavailable, copy the selected link from the dialog. External reference links open third-party sites when clicked.
 
 ## GitHub Pages
 
